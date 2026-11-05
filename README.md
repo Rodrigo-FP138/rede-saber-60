@@ -1,4 +1,4 @@
-# Rede Saber 60+ 📚
+# Rede Saber 60+
 
 > **Projeto Acadêmico** desenvolvido para projetar a arquitetura de dados de um programa que conecta idosos detentores de saberes a crianças em situação de vulnerabilidade em escolas, CRAS e bibliotecas.
 
