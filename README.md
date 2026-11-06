@@ -6,7 +6,7 @@
 
 O Brasil está envelhecendo rapidamente. O desafio deste projeto é criar a base de dados e a arquitetura para a **Rede Saber 60+**, uma iniciativa fictícia que visa mapear idosos com tempo e saberes para compartilhar, conectando-os a instituições que atendem crianças que precisam de inspiração e mentoria.
 
-O projeto foca nos dados do estado: **\[Inserir a UF Escolhida, ex: São Paulo - SP\]**.
+O projeto foca nos dados dos estados do Brasil
 
 ### Nossos Produtos
 
@@ -18,7 +18,7 @@ A solução é composta por duas frentes que consomem a mesma base de dados, mas
 
 ## Equipe
 
-Projeto desenvolvido por um grupo de estudantes para a disciplina de \[Nome da Disciplina\] na \[Nome da Faculdade\].
+Projeto desenvolvido por um grupo de estudantes para a disciplina de *Arquitetura e Processamento de Dados* na Universidade *SENAI Suíço-Brasileira "Paulo Ernesto Tolle"*.
 
 * João Pedro        - [GitHub](https://github.com/jpsantos8)
 
@@ -29,6 +29,8 @@ Projeto desenvolvido por um grupo de estudantes para a disciplina de \[Nome da D
 * Mohammad Salim    - [GitHub](https://github.com/moh4b-z)
 
 * Rodrigo de Freitas - [GitHub](https://github.com/Rodrigo-FP138)
+
+* Vitor Freitas - [GitHub](https://github.com/Vitordfz) 
 
 ## Principais Funcionalidades e Requisitos
 
