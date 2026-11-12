@@ -1,17 +1,13 @@
-# projeto_pe.py
-
-# Importa a classe do arquivo que você criou anteriormente
-from dados_demograficos import DemografiaAPI
+from services.dados_demograficos import DemografiaAPI
 
 def analisar_dados_pernambuco():
-    # Inicializa a API
     api = DemografiaAPI()
     
     print("=== DADOS DO ESTADO DE PERNAMBUCO (PE) ===\n")
 
-    # 1. Informações Gerais via BrasilAPI (usando a sigla PE)
-    print("1. Informações Gerais (BrasilAPI):")
-    dados_pe = api.obter_info_estado_brasilapi("PE")
+    # 1. Informações Gerais (Agora usando a API do próprio IBGE)
+    print("1. Informações Gerais (IBGE Localidades):")
+    dados_pe = api.obter_info_estado_ibge("PE") # <- Nome do método atualizado
     
     if dados_pe:
         print(f"Nome do Estado: {dados_pe.get('nome')}")
@@ -21,27 +17,26 @@ def analisar_dados_pernambuco():
         
     print("-" * 40)
 
-    # 2. População Total via Censo 2022 (IBGE)
-    print("2. População (Censo 2022 - IBGE):")
+    # 2. População por Faixa Etária (Crianças e Velhos)
+    print("2. Recorte Etário (Censo 2022 - IBGE):")
     
-    # Puxa o DataFrame com todos os estados
-    df_populacao = api.obter_populacao_censo_2022()
+    # O ID de Pernambuco no IBGE é 26
+    df_idades = api.obter_populacao_por_idade_censo_2022(uf_id="26")
     
-    # Filtra apenas a linha onde a coluna 'estado' é 'Pernambuco'
-    df_pe = df_populacao[df_populacao['estado'] == 'Pernambuco']
-    
-    if not df_pe.empty:
-        # Pega o valor da coluna 'populacao_total' daquela linha
-        total_habitantes = df_pe.iloc[0]['populacao_total']
+    if not df_idades.empty:
+        # Pega as primeiras linhas (Crianças de 0 a 14 anos)
+        criancas = df_idades.head(3)
+        print("\nPopulação Infantil:")
+        print(criancas.to_string(index=False))
         
-        # Formata o número com pontos para facilitar a leitura (ex: 9.058.155)
-        populacao_formatada = f"{total_habitantes:,.0f}".replace(",", ".")
-        print(f"População Total: {populacao_formatada} habitantes")
+        # Pega as últimas linhas (Idosos acima de 60 anos)
+        idosos = df_idades.tail(5)
+        print("\nPopulação Idosa:")
+        print(idosos.to_string(index=False))
     else:
-        print("Dados de população não encontrados para Pernambuco.")
+        print("Dados de faixa etária não encontrados.")
         
     print("-" * 40)
 
-# Executa a função
 if __name__ == "__main__":
     analisar_dados_pernambuco()
