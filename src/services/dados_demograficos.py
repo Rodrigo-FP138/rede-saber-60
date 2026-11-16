@@ -1,193 +1,326 @@
 """
-Módulo para consumo de APIs públicas demográficas (IBGE e IPEADATA).
-Permite reutilização dos dados de população, faixas etárias, nascimentos, óbitos e indicadores socioeconômicos.
+Gera um CSV demográfico dos estados do projeto (AL, PB, PE, PI, RS e SE).
+
+Usa IBGE e IPEADATA. O CSV sai na raiz do repositório, com separador vírgula,
+decimal com ponto e a coluna id. Rode:
+
+    python src/services/dados_demograficos.py
 """
 
-from typing import Dict, Any
+import csv
+import re
+import unicodedata
+from pathlib import Path
+
 import requests
-import pandas as pd
+
+
+SIGLAS = ["AL", "PB", "PE", "PI", "RS", "SE"]
+ID_ANO_ESPERANCA = "49042"
+SAIDA = Path(__file__).resolve().parents[2] / "dados_demograficos.csv"
 
 
 class DemografiaAPI:
-    """Classe responsável por consultar dados demográficos e sociais por Estado (UF)."""
+    """Consulta população, idade, nascimentos, óbitos, esperança de vida e renda."""
 
     BASE_IBGE_AGREGADOS = "https://servicodados.ibge.gov.br/api/v3/agregados"
     BASE_IBGE_LOCALIDADES = "https://servicodados.ibge.gov.br/api/v1/localidades"
     BASE_IPEA = "http://www.ipeadata.gov.br/api/odata4"
 
-    def __init__(self, timeout: int = 15):
+    SERIES_IPEA = (
+        ("ADH_ESPVIDA", "ipea_esperanca_vida"),
+        ("ADH_ESPVIDA_HOM", "ipea_esperanca_vida_homens"),
+        ("ADH_ESPVIDA_MUL", "ipea_esperanca_vida_mulheres"),
+        ("ADH_RDPC", "ipea_renda_per_capita"),
+        ("ADH_RDPC_HOM", "ipea_renda_per_capita_homens"),
+        ("ADH_RDPC_MUL", "ipea_renda_per_capita_mulheres"),
+    )
+
+    def __init__(self, timeout: int = 60):
         self.timeout = timeout
         self.session = requests.Session()
         self.session.headers.update({
-            "User-Agent": "ProjetoAcademico/1.0 (Faculdade)"
+            "Accept": "application/json",
+            "User-Agent": "ProjetoAcademico/1.0 (Faculdade)",
         })
 
-    def obter_estados(self) -> pd.DataFrame:
-        url = f"{self.BASE_IBGE_LOCALIDADES}/estados"
-        try:
-            response = self.session.get(url, timeout=self.timeout)
-            response.raise_for_status()
-            df = pd.DataFrame(response.json())
-            return df[["id", "sigla", "nome"]]
-        except requests.RequestException as err:
-            print(f"[ERRO] Falha ao buscar estados no IBGE: {err}")
-            return pd.DataFrame()
+    def _get(self, url: str):
+        resposta = self.session.get(url, timeout=self.timeout)
+        resposta.raise_for_status()
+        return resposta.json()
 
-    def obter_populacao_censo_2022(self, retornar_dataframe: bool = True) -> Any:
-        url = f"{self.BASE_IBGE_AGREGADOS}/9514/periodos/2022/variaveis/93?localidades=N3[all]"
-        try:
-            response = self.session.get(url, timeout=self.timeout)
-            response.raise_for_status()
-            dados = response.json()
+    def gerar_csv(self, caminho: Path = SAIDA) -> Path:
+        print("Buscando estados no IBGE...")
+        estados = [
+            estado for estado in self._get(f"{self.BASE_IBGE_LOCALIDADES}/estados")
+            if estado["sigla"] in SIGLAS
+        ]
+        estados.sort(key=lambda estado: _ordenar(estado["nome"]))
+        localidades = "|".join(f"N3[{estado['id']}]" for estado in estados)
+        ids = {str(estado["id"]) for estado in estados}
 
-            if not retornar_dataframe:
-                return dados
+        print("Buscando população, sexo, idade e forma de declaração (Censo 2022)...")
+        sexo = self._por_uf(self._agregado(
+            "9514/periodos/2022/variaveis/93",
+            localidades,
+            "2[all]|286[113635]|287[100362]",
+        ))
+        idades = self._por_uf(self._agregado(
+            "9514/periodos/2022/variaveis/93",
+            localidades,
+            "2[6794]|286[113635]|287[all]",
+        ))
+        declaracao = self._por_uf(self._agregado(
+            "9514/periodos/2022/variaveis/93",
+            localidades,
+            "2[6794]|286[all]|287[100362]",
+        ))
 
-            resultados = []
-            for item in dados[0]["resultados"]:
-                for serie in item["series"]:
-                    resultados.append({
-                        "uf_id": str(serie["localidade"]["id"]),
-                        "estado": serie["localidade"]["nome"],
-                        "populacao_total": int(list(serie["serie"].values())[0])
-                    })
-            return pd.DataFrame(resultados)
-        except (requests.RequestException, IndexError, KeyError) as err:
-            print(f"[ERRO] Falha ao processar Censo IBGE: {err}")
-            return pd.DataFrame() if retornar_dataframe else {}
+        print("Buscando nascimentos, óbitos, filhos tidos, esperança de vida e renda...")
+        nascimentos = self._por_uf(self._agregado(
+            "2679/periodos/2024/variaveis/217",
+            localidades,
+            "2[all]|232[0]|240[0]",
+        ))
+        obitos = self._por_uf(self._agregado(
+            "2654/periodos/2024/variaveis/343",
+            localidades,
+            "2[all]|244[0]|257[0]|260[0]|1836[0]",
+        ))
+        filhos = self._por_uf(self._agregado("2605/periodos/2000/variaveis/695", localidades))
+        esperanca = self._por_uf(self._agregado(
+            "7362/periodos/2018/variaveis/2503|1940",
+            localidades,
+            f"2[6794,4,5]|1933[{ID_ANO_ESPERANCA}]",
+        ))
+        renda = self._por_uf(self._agregado(
+            "10295/periodos/2022/variaveis/13431|13534",
+            localidades,
+            "2[all]",
+        ))
 
-    def obter_info_estado_ibge(self, uf_sigla: str) -> Dict[str, Any]:
-        url = f"{self.BASE_IBGE_LOCALIDADES}/estados/{uf_sigla.upper()}"
-        try:
-            response = self.session.get(url, timeout=self.timeout)
-            response.raise_for_status()
-            dados = response.json()
-            return {
-                "nome": dados.get("nome"),
-                "regiao": {"nome": dados.get("regiao", {}).get("nome")}
+        print("Buscando área e séries do IPEADATA (pode demorar)...")
+        areas = self._areas(ids)
+        ipea = {}
+        for codigo, coluna in self.SERIES_IPEA:
+            print(f"  {codigo}")
+            ipea[coluna] = self._ipea_por_estado(codigo, ids)
+
+        colunas_idade = []
+        for linha in idades.get(str(estados[0]["id"]), []):
+            faixa = linha["categorias"].get("Idade")
+            if faixa and faixa != "Total":
+                colunas_idade.append(f"idade_{_slug(faixa)}")
+
+        colunas = [
+            "id",
+            "uf_id",
+            "sigla",
+            "estado",
+            "regiao",
+            "sigla_regiao",
+            "area_km2",
+            "populacao_total",
+            "populacao_homens",
+            "populacao_mulheres",
+            "populacao_data_nascimento",
+            "populacao_idade_presumida",
+            *colunas_idade,
+            "nascidos_vivos",
+            "nascidos_vivos_homens",
+            "nascidos_vivos_mulheres",
+            "obitos",
+            "obitos_homens",
+            "obitos_mulheres",
+            "obitos_sexo_ignorado",
+            "filhos_tidos",
+            "esperanca_vida",
+            "esperanca_vida_homens",
+            "esperanca_vida_mulheres",
+            "mortalidade_infantil",
+            "mortalidade_infantil_homens",
+            "mortalidade_infantil_mulheres",
+            "renda_media",
+            "renda_media_homens",
+            "renda_media_mulheres",
+            "renda_mediana",
+            "renda_mediana_homens",
+            "renda_mediana_mulheres",
+            "ipea_esperanca_vida",
+            "ipea_esperanca_vida_homens",
+            "ipea_esperanca_vida_mulheres",
+            "ipea_ano_esperanca_vida",
+            "ipea_renda_per_capita",
+            "ipea_renda_per_capita_homens",
+            "ipea_renda_per_capita_mulheres",
+            "ipea_ano_renda",
+        ]
+
+        linhas = []
+        for indice, estado in enumerate(estados, start=1):
+            uf_id = str(estado["id"])
+            linha_sexo = sexo.get(uf_id, [])
+            linha_idade = idades.get(uf_id, [])
+            linha_declaracao = declaracao.get(uf_id, [])
+            linha_nasc = nascimentos.get(uf_id, [])
+            linha_obito = obitos.get(uf_id, [])
+            linha_filhos = filhos.get(uf_id, [])
+            linha_vida = esperanca.get(uf_id, [])
+            linha_renda = renda.get(uf_id, [])
+            registro = {
+                "id": indice,
+                "uf_id": uf_id,
+                "sigla": estado["sigla"],
+                "estado": estado["nome"],
+                "regiao": (estado.get("regiao") or {}).get("nome", ""),
+                "sigla_regiao": (estado.get("regiao") or {}).get("sigla", ""),
+                "area_km2": areas.get(uf_id, ""),
+                "populacao_total": _achar(linha_sexo, "93", "Sexo", "Total"),
+                "populacao_homens": _achar(linha_sexo, "93", "Sexo", "Homens"),
+                "populacao_mulheres": _achar(linha_sexo, "93", "Sexo", "Mulheres"),
+                "populacao_data_nascimento": _achar(
+                    linha_declaracao, "93", "Forma de declaração da idade", "Data de nascimento"
+                ),
+                "populacao_idade_presumida": _achar(
+                    linha_declaracao, "93", "Forma de declaração da idade", "Idade presumida"
+                ),
+                "nascidos_vivos": _achar(linha_nasc, "217", "Sexo", "Total"),
+                "nascidos_vivos_homens": _achar(linha_nasc, "217", "Sexo", "Homens"),
+                "nascidos_vivos_mulheres": _achar(linha_nasc, "217", "Sexo", "Mulheres"),
+                "obitos": _achar(linha_obito, "343", "Sexo", "Total"),
+                "obitos_homens": _achar(linha_obito, "343", "Sexo", "Homens"),
+                "obitos_mulheres": _achar(linha_obito, "343", "Sexo", "Mulheres"),
+                "obitos_sexo_ignorado": _achar(linha_obito, "343", "Sexo", "Ignorado"),
+                "filhos_tidos": linha_filhos[0]["valor"] if linha_filhos else "",
+                "esperanca_vida": _achar(linha_vida, "2503", "Sexo", "Total"),
+                "esperanca_vida_homens": _achar(linha_vida, "2503", "Sexo", "Homens"),
+                "esperanca_vida_mulheres": _achar(linha_vida, "2503", "Sexo", "Mulheres"),
+                "mortalidade_infantil": _achar(linha_vida, "1940", "Sexo", "Total"),
+                "mortalidade_infantil_homens": _achar(linha_vida, "1940", "Sexo", "Homens"),
+                "mortalidade_infantil_mulheres": _achar(linha_vida, "1940", "Sexo", "Mulheres"),
+                "renda_media": _achar(linha_renda, "13431", "Sexo", "Total"),
+                "renda_media_homens": _achar(linha_renda, "13431", "Sexo", "Homens"),
+                "renda_media_mulheres": _achar(linha_renda, "13431", "Sexo", "Mulheres"),
+                "renda_mediana": _achar(linha_renda, "13534", "Sexo", "Total"),
+                "renda_mediana_homens": _achar(linha_renda, "13534", "Sexo", "Homens"),
+                "renda_mediana_mulheres": _achar(linha_renda, "13534", "Sexo", "Mulheres"),
+                "ipea_esperanca_vida": ipea["ipea_esperanca_vida"].get(uf_id, {}).get("valor", ""),
+                "ipea_esperanca_vida_homens": ipea["ipea_esperanca_vida_homens"].get(uf_id, {}).get("valor", ""),
+                "ipea_esperanca_vida_mulheres": ipea["ipea_esperanca_vida_mulheres"].get(uf_id, {}).get("valor", ""),
+                "ipea_ano_esperanca_vida": ipea["ipea_esperanca_vida"].get(uf_id, {}).get("ano", ""),
+                "ipea_renda_per_capita": ipea["ipea_renda_per_capita"].get(uf_id, {}).get("valor", ""),
+                "ipea_renda_per_capita_homens": ipea["ipea_renda_per_capita_homens"].get(uf_id, {}).get("valor", ""),
+                "ipea_renda_per_capita_mulheres": ipea["ipea_renda_per_capita_mulheres"].get(uf_id, {}).get("valor", ""),
+                "ipea_ano_renda": ipea["ipea_renda_per_capita"].get(uf_id, {}).get("ano", ""),
             }
-        except requests.RequestException as err:
-            print(f"[ERRO] Falha ao buscar dados gerais no IBGE: {err}")
-            return {}
+            for linha in linha_idade:
+                faixa = linha["categorias"].get("Idade")
+                if faixa and faixa != "Total":
+                    registro[f"idade_{_slug(faixa)}"] = linha["valor"]
+            linhas.append(registro)
 
-    def obter_populacao_por_idade_censo_2022(self, uf_id: str) -> pd.DataFrame:
-        url = f"{self.BASE_IBGE_AGREGADOS}/9514/periodos/2022/variaveis/93?localidades=N3[{uf_id}]&classificacao=2[all]"
-        try:
-            response = self.session.get(url, timeout=self.timeout)
-            response.raise_for_status()
-            resultados = []
-            for item in response.json():
-                faixa_etaria = list(item["classificacoes"][0]["categoria"].values())[0]
-                if faixa_etaria == "Total":
-                    continue
-                for serie in item["resultados"][0]["series"]:
-                    populacao = list(serie["serie"].values())[0]
-                    resultados.append({
-                        "Faixa Etária": faixa_etaria,
-                        "População": int(populacao) if populacao.isdigit() else 0
+        caminho.parent.mkdir(parents=True, exist_ok=True)
+        with caminho.open("w", encoding="utf-8-sig", newline="") as arquivo:
+            escritor = csv.DictWriter(arquivo, fieldnames=colunas, lineterminator="\r\n")
+            escritor.writeheader()
+            escritor.writerows(linhas)
+
+        print(f"CSV gerado: {caminho}")
+        print(f"{len(linhas)} estados, {len(colunas)} colunas")
+        return caminho
+
+    def _agregado(self, caminho: str, localidades: str, classificacao: str = ""):
+        url = f"{self.BASE_IBGE_AGREGADOS}/{caminho}?localidades={localidades}"
+        if classificacao:
+            url += f"&classificacao={classificacao}"
+        return self._get(url)
+
+    def _por_uf(self, payload):
+        mapa = {}
+        for variavel in payload:
+            for resultado in variavel.get("resultados") or []:
+                cats = _categorias(resultado)
+                for serie in resultado.get("series") or []:
+                    uf_id = str(serie["localidade"]["id"])
+                    pares = list((serie.get("serie") or {}).items())
+                    ano, valor = pares[0] if pares else ("", "")
+                    mapa.setdefault(uf_id, []).append({
+                        "variavel": str(variavel["id"]),
+                        "categorias": cats,
+                        "ano": ano,
+                        "valor": _numero(valor),
                     })
-            return pd.DataFrame(resultados)
-        except (requests.RequestException, IndexError, KeyError) as err:
-            print(f"[ERRO] Falha ao processar idades no IBGE: {err}")
-            return pd.DataFrame()
+        return mapa
 
-    def obter_nascimentos_registro_civil(self, uf_id: str) -> pd.DataFrame:
-        # Usando periodos/-1 para pegar o ano mais recente disponível e evitar erro 500
-        url = f"{self.BASE_IBGE_AGREGADOS}/2605/periodos/-1/variaveis/116?localidades=N3[{uf_id}]"
-        try:
-            response = self.session.get(url, timeout=self.timeout)
-            response.raise_for_status()
-            resultados = []
-            for item in response.json()[0]["resultados"]:
-                for serie in item["series"]:
-                    resultados.append({
-                        "Estado": serie["localidade"]["nome"],
-                        "Nascimentos_Recente": int(list(serie["serie"].values())[0])
-                    })
-            return pd.DataFrame(resultados)
-        except requests.RequestException as err:
-            print(f"[ERRO] Falha ao buscar nascimentos no IBGE: {err}")
-            return pd.DataFrame()
+    def _areas(self, ids):
+        filtro = requests.utils.quote("NIVNOME eq 'Estados'")
+        dados = self._get(f"{self.BASE_IPEA}/Territorios?$filter={filtro}")
+        areas = {}
+        for territorio in dados.get("value") or []:
+            codigo = str(territorio.get("TERCODIGO"))
+            if territorio.get("NIVNOME") == "Estados" and codigo in ids:
+                areas[codigo] = _area_km2(territorio.get("TERAREA"))
+        return areas
 
-    def obter_obitos_registro_civil(self, uf_id: str) -> pd.DataFrame:
-        # Usando periodos/-1 para pegar o ano mais recente disponível
-        url = f"{self.BASE_IBGE_AGREGADOS}/2679/periodos/-1/variaveis/146?localidades=N3[{uf_id}]"
-        try:
-            response = self.session.get(url, timeout=self.timeout)
-            response.raise_for_status()
-            resultados = []
-            for item in response.json()[0]["resultados"]:
-                for serie in item["series"]:
-                    resultados.append({
-                        "Estado": serie["localidade"]["nome"],
-                        "Obitos_Recente": int(list(serie["serie"].values())[0])
-                    })
-            return pd.DataFrame(resultados)
-        except requests.RequestException as err:
-            print(f"[ERRO] Falha ao buscar óbitos no IBGE: {err}")
-            return pd.DataFrame()
+    def _ipea_por_estado(self, serie: str, ids):
+        dados = self._get(f"{self.BASE_IPEA}/ValoresSerie(SERCODIGO='{serie}')")
+        por_estado = {}
+        for item in dados.get("value") or []:
+            codigo = str(item.get("TERCODIGO"))
+            if item.get("NIVNOME") != "Estados" or codigo not in ids:
+                continue
+            ano = str(item.get("VALDATA", ""))[:4]
+            atual = por_estado.get(codigo)
+            if atual is None or ano > atual["ano"]:
+                por_estado[codigo] = {"ano": ano, "valor": _numero(item.get("VALVALOR"))}
+        return por_estado
 
-    def obter_esperanca_vida_ipeadata(self, uf_id: str) -> dict:
-        # Usando o padrão $filter do OData e o uf_id numérico em vez da sigla
-        url = f"{self.BASE_IPEA}/Valores?$filter=SERNOME eq 'ESPVIDA' and TERCODIGO eq '{uf_id}'"
-        try:
-            response = self.session.get(url, timeout=self.timeout)
-            response.raise_for_status()
-            dados = response.json()
-            if "value" in dados and len(dados["value"]) > 0:
-                ultimo_dado = sorted(dados["value"], key=lambda x: x["VALDATA"], reverse=True)[0]
-                return {
-                    "indicador": "Esperança de Vida (Anos)",
-                    "valor": float(ultimo_dado["VALVALOR"]),
-                    "ano_referencia": ultimo_dado["VALDATA"][:4]
-                }
-            return {}
-        except requests.RequestException as err:
-            print(f"[ERRO] Falha ao buscar esperança de vida no IPEADATA: {err}")
-            return {}
 
-    def obter_renda_per_capita_ipeadata(self, uf_id: str) -> dict:
-        # Usando o padrão $filter do OData e o uf_id numérico em vez da sigla
-        url = f"{self.BASE_IPEA}/Valores?$filter=SERNOME eq 'RDPC' and TERCODIGO eq '{uf_id}'"
-        try:
-            response = self.session.get(url, timeout=self.timeout)
-            response.raise_for_status()
-            dados = response.json()
-            if "value" in dados and len(dados["value"]) > 0:
-                ultimo_dado = sorted(dados["value"], key=lambda x: x["VALDATA"], reverse=True)[0]
-                return {
-                    "indicador": "Renda Per Capita (R$)",
-                    "valor": float(ultimo_dado["VALVALOR"]),
-                    "ano_referencia": ultimo_dado["VALDATA"][:4]
-                }
-            return {}
-        except requests.RequestException as err:
-            print(f"[ERRO] Falha ao buscar renda per capita no IPEADATA: {err}")
-            return {}
+def _numero(valor) -> str:
+    if valor is None:
+        return ""
+    texto = str(valor).strip()
+    if texto in ("", "...", "..", "-", "X"):
+        return ""
+    return texto
+
+
+def _area_km2(valor) -> str:
+    try:
+        numero = float(valor)
+    except (TypeError, ValueError):
+        return ""
+    return f"{numero:.3f}".rstrip("0").rstrip(".")
+
+
+def _categorias(resultado):
+    mapa = {}
+    for classificacao in resultado.get("classificacoes") or []:
+        categoria = classificacao.get("categoria") or {}
+        if not categoria:
+            mapa[classificacao.get("nome")] = ""
+            continue
+        chave, nome = next(iter(categoria.items()))
+        mapa[classificacao.get("nome")] = nome or str(chave)
+    return mapa
+
+
+def _achar(linhas, variavel: str, categoria_nome: str, categoria_valor: str) -> str:
+    for linha in linhas:
+        if linha["variavel"] == variavel and linha["categorias"].get(categoria_nome) == categoria_valor:
+            return linha["valor"]
+    return ""
+
+
+def _slug(nome: str) -> str:
+    texto = unicodedata.normalize("NFD", nome)
+    texto = "".join(caractere for caractere in texto if unicodedata.category(caractere) != "Mn")
+    return re.sub(r"[^a-z0-9]+", "_", texto.lower()).strip("_")
+
+
+def _ordenar(nome: str) -> str:
+    return _slug(nome).replace("_", "")
 
 
 if __name__ == "__main__":
-    print("Iniciando bateria de testes com correções...\n")
-    api = DemografiaAPI()
-
-    estado_sigla = "PE"
-    estado_id = "26"
-
-    print(f"--- DADOS GERAIS ({estado_sigla}) ---")
-    print("IBGE Região:", api.obter_info_estado_ibge(estado_sigla))
-
-    print(f"\n--- NATALIDADE E MORTALIDADE ({estado_sigla}) ---")
-    nasc = api.obter_nascimentos_registro_civil(estado_id)
-    obitos = api.obter_obitos_registro_civil(estado_id)
-    print(f"Nascimentos (Último dado): {nasc.iloc[0]['Nascimentos_Recente'] if not nasc.empty else 'Erro'}")
-    print(f"Óbitos (Último dado): {obitos.iloc[0]['Obitos_Recente'] if not obitos.empty else 'Erro'}")
-
-    print(f"\n--- INDICADORES SOCIOECONÔMICOS ({estado_sigla}) ---")
-    # Passando o ID numérico (26) em vez de "PE" para as funções do Ipea
-    evida = api.obter_esperanca_vida_ipeadata(estado_id)
-    renda = api.obter_renda_per_capita_ipeadata(estado_id)
-    
-    if evida:
-        print(f"Esperança de Vida: {evida['valor']} anos (Referência: {evida['ano_referencia']})")
-    if renda:
-        print(f"Renda Per Capita: R$ {renda['valor']:.2f} (Referência: {renda['ano_referencia']})")
+    DemografiaAPI().gerar_csv()
