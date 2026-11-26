@@ -30,6 +30,18 @@ ERROR_REQUIRED_FIELDS = {
     "message": "Campos obrigatórios inválidos ou ausentes.",
 }
 
+ERROR_CPF = {
+    "status": 400,
+    "status_code": 400,
+    "message": "CPF inválido.",
+}
+
+ERROR_CPF_DUPLICADO = {
+    "status": 409,
+    "status_code": 409,
+    "message": "CPF já cadastrado.",
+}
+
 ERROR_CONTENT_TYPE = {
     "status": 415,
     "status_code": 415,

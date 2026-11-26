@@ -1,11 +1,11 @@
-"""Serviço da tabela cuidador_responsavel. Valida a entrada e chama a DAO."""
+"""Serviço da tabela instituicao. Valida a entrada e chama a DAO."""
 
-from src.models.DAO import cuidador_responsavel as dao
+from src.models.DAO import instituicao as dao
 from src.utils import mensagens
 
 
-OBRIGATORIOS = ("nome", "cpf")
-CAMPO_ID = "id_cuidador_responsavel"
+OBRIGATORIOS = ("nome", "email", "senha", "telefone")
+CAMPO_ID = "id_instituicao"
 
 
 def _json(content_type):
@@ -30,35 +30,35 @@ def _id(valor):
     return numero if numero > 0 else None
 
 
-def inserir_cuidador_responsavel(dados, content_type):
+def inserir_instituicao(dados, content_type):
     try:
         if not _json(content_type):
             return mensagens.ERROR_CONTENT_TYPE
         if _invalido(dados):
             return mensagens.ERROR_REQUIRED_FIELDS
-        resultado = dao.insert_cuidador_responsavel(dados)
+        resultado = dao.insert_instituicao(dados)
         if resultado:
-            return {**mensagens.SUCCESS_CREATED_ITEM, "cuidador_responsavel": resultado}
+            return {**mensagens.SUCCESS_CREATED_ITEM, "instituicao": resultado}
         return mensagens.ERROR_INTERNAL_SERVER_MODEL
     except Exception as erro:
         print(erro)
         return mensagens.ERROR_INTERNAL_SERVER_SERVICES
 
 
-def atualizar_cuidador_responsavel(dados, id_item, content_type):
+def atualizar_instituicao(dados, id_item, content_type):
     try:
         numero = _id(id_item)
         if not _json(content_type):
             return mensagens.ERROR_CONTENT_TYPE
         if numero is None or _invalido(dados):
             return mensagens.ERROR_REQUIRED_FIELDS
-        existente = dao.select_by_id_cuidador_responsavel(numero)
+        existente = dao.select_by_id_instituicao(numero)
         if existente is False:
             return mensagens.ERROR_INTERNAL_SERVER_MODEL
         if not existente:
             return mensagens.ERROR_NOT_FOUND
         dados[CAMPO_ID] = numero
-        if dao.update_cuidador_responsavel(dados):
+        if dao.update_instituicao(dados):
             return mensagens.SUCCESS_UPDATED_ITEM
         return mensagens.ERROR_INTERNAL_SERVER_MODEL
     except Exception as erro:
@@ -66,17 +66,17 @@ def atualizar_cuidador_responsavel(dados, id_item, content_type):
         return mensagens.ERROR_INTERNAL_SERVER_SERVICES
 
 
-def excluir_cuidador_responsavel(id_item):
+def excluir_instituicao(id_item):
     try:
         numero = _id(id_item)
         if numero is None:
             return mensagens.ERROR_REQUIRED_FIELDS
-        existente = dao.select_by_id_cuidador_responsavel(numero)
+        existente = dao.select_by_id_instituicao(numero)
         if existente is False:
             return mensagens.ERROR_INTERNAL_SERVER_MODEL
         if not existente:
             return mensagens.ERROR_NOT_FOUND
-        if dao.delete_cuidador_responsavel(numero):
+        if dao.delete_instituicao(numero):
             return mensagens.SUCCESS_DELETE_ITEM
         return mensagens.ERROR_NOT_DELETE
     except Exception as erro:
@@ -84,29 +84,29 @@ def excluir_cuidador_responsavel(id_item):
         return mensagens.ERROR_INTERNAL_SERVER_SERVICES
 
 
-def listar_cuidador_responsavel():
+def listar_instituicao():
     try:
-        resultado = dao.select_all_cuidador_responsavel()
+        resultado = dao.select_all_instituicao()
         if resultado is False:
             return mensagens.ERROR_INTERNAL_SERVER_MODEL
         if resultado:
-            return {**mensagens.SUCCESS_REQUEST, "cuidadores": resultado}
+            return {**mensagens.SUCCESS_REQUEST, "instituicoes": resultado}
         return mensagens.ERROR_NOT_FOUND
     except Exception as erro:
         print(erro)
         return mensagens.ERROR_INTERNAL_SERVER_SERVICES
 
 
-def buscar_cuidador_responsavel(id_item):
+def buscar_instituicao(id_item):
     try:
         numero = _id(id_item)
         if numero is None:
             return mensagens.ERROR_REQUIRED_FIELDS
-        resultado = dao.select_by_id_cuidador_responsavel(numero)
+        resultado = dao.select_by_id_instituicao(numero)
         if resultado is False:
             return mensagens.ERROR_INTERNAL_SERVER_MODEL
         if resultado:
-            return {**mensagens.SUCCESS_REQUEST, "cuidador_responsavel": resultado}
+            return {**mensagens.SUCCESS_REQUEST, "instituicao": resultado}
         return mensagens.ERROR_NOT_FOUND
     except Exception as erro:
         print(erro)

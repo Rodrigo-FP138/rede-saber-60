@@ -1,11 +1,11 @@
-"""Serviço da tabela unidade_atendimento. Valida a entrada e chama a DAO."""
+"""Serviço da tabela tipo_usuario. Valida a entrada e chama a DAO."""
 
-from src.models.DAO import unidade_atendimento as dao
+from src.models.DAO import tipo_usuario as dao
 from src.utils import mensagens
 
 
-OBRIGATORIOS = ("nome_unidade", "cidade")
-CAMPO_ID = "id_unidade"
+OBRIGATORIOS = ("nome")
+CAMPO_ID = "id_tipo_usuario"
 
 
 def _json(content_type):
@@ -30,35 +30,35 @@ def _id(valor):
     return numero if numero > 0 else None
 
 
-def inserir_unidade_atendimento(dados, content_type):
+def inserir_tipo_usuario(dados, content_type):
     try:
         if not _json(content_type):
             return mensagens.ERROR_CONTENT_TYPE
         if _invalido(dados):
             return mensagens.ERROR_REQUIRED_FIELDS
-        resultado = dao.insert_unidade_atendimento(dados)
+        resultado = dao.insert_tipo_usuario(dados)
         if resultado:
-            return {**mensagens.SUCCESS_CREATED_ITEM, "unidade_atendimento": resultado}
+            return {**mensagens.SUCCESS_CREATED_ITEM, "tipo_usuario": resultado}
         return mensagens.ERROR_INTERNAL_SERVER_MODEL
     except Exception as erro:
         print(erro)
         return mensagens.ERROR_INTERNAL_SERVER_SERVICES
 
 
-def atualizar_unidade_atendimento(dados, id_item, content_type):
+def atualizar_tipo_usuario(dados, id_item, content_type):
     try:
         numero = _id(id_item)
         if not _json(content_type):
             return mensagens.ERROR_CONTENT_TYPE
         if numero is None or _invalido(dados):
             return mensagens.ERROR_REQUIRED_FIELDS
-        existente = dao.select_by_id_unidade_atendimento(numero)
+        existente = dao.select_by_id_tipo_usuario(numero)
         if existente is False:
             return mensagens.ERROR_INTERNAL_SERVER_MODEL
         if not existente:
             return mensagens.ERROR_NOT_FOUND
         dados[CAMPO_ID] = numero
-        if dao.update_unidade_atendimento(dados):
+        if dao.update_tipo_usuario(dados):
             return mensagens.SUCCESS_UPDATED_ITEM
         return mensagens.ERROR_INTERNAL_SERVER_MODEL
     except Exception as erro:
@@ -66,17 +66,17 @@ def atualizar_unidade_atendimento(dados, id_item, content_type):
         return mensagens.ERROR_INTERNAL_SERVER_SERVICES
 
 
-def excluir_unidade_atendimento(id_item):
+def excluir_tipo_usuario(id_item):
     try:
         numero = _id(id_item)
         if numero is None:
             return mensagens.ERROR_REQUIRED_FIELDS
-        existente = dao.select_by_id_unidade_atendimento(numero)
+        existente = dao.select_by_id_tipo_usuario(numero)
         if existente is False:
             return mensagens.ERROR_INTERNAL_SERVER_MODEL
         if not existente:
             return mensagens.ERROR_NOT_FOUND
-        if dao.delete_unidade_atendimento(numero):
+        if dao.delete_tipo_usuario(numero):
             return mensagens.SUCCESS_DELETE_ITEM
         return mensagens.ERROR_NOT_DELETE
     except Exception as erro:
@@ -84,29 +84,29 @@ def excluir_unidade_atendimento(id_item):
         return mensagens.ERROR_INTERNAL_SERVER_SERVICES
 
 
-def listar_unidade_atendimento():
+def listar_tipo_usuario():
     try:
-        resultado = dao.select_all_unidade_atendimento()
+        resultado = dao.select_all_tipo_usuario()
         if resultado is False:
             return mensagens.ERROR_INTERNAL_SERVER_MODEL
         if resultado:
-            return {**mensagens.SUCCESS_REQUEST, "unidades": resultado}
+            return {**mensagens.SUCCESS_REQUEST, "tipos_usuario": resultado}
         return mensagens.ERROR_NOT_FOUND
     except Exception as erro:
         print(erro)
         return mensagens.ERROR_INTERNAL_SERVER_SERVICES
 
 
-def buscar_unidade_atendimento(id_item):
+def buscar_tipo_usuario(id_item):
     try:
         numero = _id(id_item)
         if numero is None:
             return mensagens.ERROR_REQUIRED_FIELDS
-        resultado = dao.select_by_id_unidade_atendimento(numero)
+        resultado = dao.select_by_id_tipo_usuario(numero)
         if resultado is False:
             return mensagens.ERROR_INTERNAL_SERVER_MODEL
         if resultado:
-            return {**mensagens.SUCCESS_REQUEST, "unidade_atendimento": resultado}
+            return {**mensagens.SUCCESS_REQUEST, "tipo_usuario": resultado}
         return mensagens.ERROR_NOT_FOUND
     except Exception as erro:
         print(erro)
