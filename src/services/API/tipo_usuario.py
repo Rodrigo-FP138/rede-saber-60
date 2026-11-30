@@ -4,7 +4,7 @@ from src.models.DAO import tipo_usuario as dao
 from src.utils import mensagens
 
 
-OBRIGATORIOS = ("nome")
+OBRIGATORIOS = ("nome",)
 CAMPO_ID = "id_tipo_usuario"
 
 
@@ -31,6 +31,7 @@ def _id(valor):
 
 
 def inserir_tipo_usuario(dados, content_type):
+    """Valida o JSON e insere um tipo de usuário."""
     try:
         if not _json(content_type):
             return mensagens.ERROR_CONTENT_TYPE
