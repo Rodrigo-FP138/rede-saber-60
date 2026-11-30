@@ -54,6 +54,12 @@ ERROR_NOT_FOUND = {
     "message": "Nenhum item encontrado.",
 }
 
+ERROR_USUARIO_NAO_CRIANCA = {
+    "status": 400,
+    "status_code": 400,
+    "message": "O usuário informado não é uma criança.",
+}
+
 ERROR_NOT_DELETE = {
     "status": 400,
     "status_code": 400,

@@ -29,3 +29,8 @@ def get_lista():
 
 def get_usuario(id_item):
     return _responder(servico.buscar_usuario(id_item))
+
+
+def get_idosos_disponiveis(id_item):
+    """Lista os idosos que a criança pode encontrar na mesma instituição."""
+    return _responder(servico.idosos_para_crianca(id_item))

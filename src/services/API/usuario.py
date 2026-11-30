@@ -1,6 +1,8 @@
 """Serviço da tabela usuario. Valida a entrada e chama a DAO."""
 
+from src.models.DAO import tipo_usuario as dao_tipo
 from src.models.DAO import usuario as dao
+from src.models.DAO import usuario_instituicao as dao_vinculo
 from src.utils import mensagens
 from src.utils.cpf import apenas_digitos, cpf_valido
 
@@ -115,6 +117,65 @@ def listar_usuario():
         if resultado:
             return {**mensagens.SUCCESS_REQUEST, "usuarios": resultado}
         return mensagens.ERROR_NOT_FOUND
+    except Exception as erro:
+        print(erro)
+        return mensagens.ERROR_INTERNAL_SERVER_SERVICES
+
+
+def _id_do_tipo(tipos, nome):
+    for tipo in tipos:
+        if str(tipo.get("nome", "")).lower() == nome:
+            return str(tipo.get("id_tipo_usuario"))
+    return None
+
+
+def idosos_para_crianca(id_item):
+    """Lista idosos que compartilham alguma instituição com a criança."""
+    try:
+        numero = _id(id_item)
+        if numero is None:
+            return mensagens.ERROR_REQUIRED_FIELDS
+        crianca = dao.select_by_id_usuario(numero)
+        if crianca is False:
+            return mensagens.ERROR_INTERNAL_SERVER_MODEL
+        if not crianca:
+            return mensagens.ERROR_NOT_FOUND
+        tipos = dao_tipo.select_all_tipo_usuario()
+        if tipos is False:
+            return mensagens.ERROR_INTERNAL_SERVER_MODEL
+        id_tipo_crianca = _id_do_tipo(tipos, "crianca")
+        id_tipo_idoso = _id_do_tipo(tipos, "idoso")
+        if id_tipo_crianca is None or str(crianca.get("id_tipo_usuario")) != id_tipo_crianca:
+            return mensagens.ERROR_USUARIO_NAO_CRIANCA
+        vinculos = dao_vinculo.select_all_usuario_instituicao()
+        if vinculos is False:
+            return mensagens.ERROR_INTERNAL_SERVER_MODEL
+        instituicoes_crianca = {
+            str(item.get("id_instituicao"))
+            for item in vinculos
+            if str(item.get("id_usuario")) == str(numero)
+        }
+        usuarios = dao.select_all_usuario()
+        if usuarios is False:
+            return mensagens.ERROR_INTERNAL_SERVER_MODEL
+        idosos = []
+        for usuario in usuarios:
+            if str(usuario.get("id_tipo_usuario")) != str(id_tipo_idoso):
+                continue
+            comuns = sorted({
+                str(item.get("id_instituicao"))
+                for item in vinculos
+                if str(item.get("id_usuario")) == str(usuario.get("id_usuario"))
+                and str(item.get("id_instituicao")) in instituicoes_crianca
+            })
+            if not comuns:
+                continue
+            visivel = {chave: valor for chave, valor in usuario.items() if chave != "senha"}
+            visivel["instituicoes"] = comuns
+            idosos.append(visivel)
+        if not idosos:
+            return mensagens.ERROR_NOT_FOUND
+        return {**mensagens.SUCCESS_REQUEST, "idosos": idosos}
     except Exception as erro:
         print(erro)
         return mensagens.ERROR_INTERNAL_SERVER_SERVICES
