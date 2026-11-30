@@ -1,11 +1,21 @@
 """Serviço da tabela endereco. Valida a entrada e chama a DAO."""
 
+import unicodedata
+
 from src.models.DAO import endereco as dao
 from src.utils import mensagens
 
 
 OBRIGATORIOS = ("cep", "cidade", "rua")
 CAMPO_ID = "id_endereco"
+ESTADOS_ATENDIDOS = (
+    "alagoas",
+    "paraiba",
+    "pernambuco",
+    "piaui",
+    "rio grande do sul",
+    "sergipe",
+)
 
 
 def _json(content_type):
@@ -22,6 +32,13 @@ def _invalido(dados):
     return False
 
 
+def _estado_atendido(dados):
+    """Confere só se o estado está entre os que a rede atende."""
+    texto = str((dados or {}).get("estado") or "").strip()
+    normal = unicodedata.normalize("NFD", texto).encode("ascii", "ignore").decode().casefold()
+    return normal in ESTADOS_ATENDIDOS
+
+
 def _id(valor):
     try:
         numero = int(valor)
@@ -36,6 +53,8 @@ def inserir_endereco(dados, content_type):
             return mensagens.ERROR_CONTENT_TYPE
         if _invalido(dados):
             return mensagens.ERROR_REQUIRED_FIELDS
+        if not _estado_atendido(dados):
+            return mensagens.ERROR_ESTADO_NAO_ATENDIDO
         resultado = dao.insert_endereco(dados)
         if resultado:
             return {**mensagens.SUCCESS_CREATED_ITEM, "endereco": resultado}
@@ -52,6 +71,8 @@ def atualizar_endereco(dados, id_item, content_type):
             return mensagens.ERROR_CONTENT_TYPE
         if numero is None or _invalido(dados):
             return mensagens.ERROR_REQUIRED_FIELDS
+        if not _estado_atendido(dados):
+            return mensagens.ERROR_ESTADO_NAO_ATENDIDO
         existente = dao.select_by_id_endereco(numero)
         if existente is False:
             return mensagens.ERROR_INTERNAL_SERVER_MODEL

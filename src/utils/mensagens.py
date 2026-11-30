@@ -60,6 +60,12 @@ ERROR_USUARIO_NAO_CRIANCA = {
     "message": "O usuário informado não é uma criança.",
 }
 
+ERROR_ESTADO_NAO_ATENDIDO = {
+    "status": 400,
+    "status_code": 400,
+    "message": "O estado informado não é atendido.",
+}
+
 ERROR_NOT_DELETE = {
     "status": 400,
     "status_code": 400,
