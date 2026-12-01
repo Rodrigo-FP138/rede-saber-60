@@ -3,6 +3,8 @@
 import csv
 from pathlib import Path
 
+from src.utils import github_csv
+
 
 PASTA = Path(__file__).resolve().parents[2] / "database"
 
@@ -25,6 +27,7 @@ def salvar(tabela, campos, linhas):
         escritor = csv.DictWriter(destino, fieldnames=campos, lineterminator="\r\n", extrasaction="ignore")
         escritor.writeheader()
         escritor.writerows(linhas)
+    github_csv.agendar(_arquivo(tabela))
 
 
 def proximo_id(linhas, campo_id):
