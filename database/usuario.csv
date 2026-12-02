@@ -1,1 +1,8 @@
 ﻿id_usuario,nome,cpf,data_nascimento,genero,email,senha,telefone,id_tipo_usuario,id_cuidador,id_endereco
+1,Ana Lima,52998224725,1988-05-12,Feminino,ana.lima@email.com,senha1234,81987654321,3,,2
+2,Nina Lima,39053344705,2017-04-15,Feminino,ana.lima@email.com,senha1234,81987654321,1,1,2
+3,José Lima,11144477735,1946-11-02,Masculino,ana.lima@email.com,senha1234,81987654321,2,1,2
+4,Lúcia Ferreira,12345678909,1950-07-19,Feminino,lucia.ferreira@email.com,senha1234,82991234567,2,,3
+5,Paulo Nunes,98765432100,1985-02-08,Masculino,paulo.nunes@email.com,senha1234,83988776655,3,,4
+6,Miguel Nunes,45362178008,2016-09-30,Masculino,paulo.nunes@email.com,senha1234,83988776655,1,5,4
+7,Maria das Dores,86254137062,1942-01-25,Feminino,paulo.nunes@email.com,senha1234,83988776655,2,5,4

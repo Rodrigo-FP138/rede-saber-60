@@ -1,2 +1,7 @@
 ﻿id_instituicao,nome,email,senha,telefone,id_endereco
 1,SENAI Santo Amaro,senaiarytorres@sp.senai.br,12345678,(11) 4210-4455,1
+2,Biblioteca Popular do Espinheiro,biblioteca.espinheiro@email.com,senha1234,8132221100,5
+3,Escola Municipal Dom Pedro I,escola.dompedro@email.com,senha1234,8332211009,6
+4,Centro de Convivência Ponta Verde,convivencia.pontaverde@email.com,senha1234,8233344556,7
+5,Biblioteca Pública do Estado,biblioteca.poa@email.com,senha1234,5132109876,8
+6,Centro de Convivência de Aracaju,convivencia.aracaju@email.com,senha1234,7932210098,9
