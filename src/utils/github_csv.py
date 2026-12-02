@@ -1,8 +1,8 @@
 """Publica os CSV alterados num commit do GitHub.
 
 Serve à demonstração no Render, onde o disco é apagado a cada restart.
-O commit acontece antes da resposta HTTP, porque uma tarefa em segundo
-plano é interrompida quando o serviço devolve a resposta.
+O CSV desta instância vale enquanto ela estiver ligada. O commit no GitHub
+é uma tentativa extra: se o token falhar, a gravação local continua.
 
 Variáveis lidas no serviço da API:
 - GITHUB_TOKEN (também aceita GH_TOKEN)
@@ -24,42 +24,32 @@ API = "https://api.github.com"
 
 _trava = threading.Lock()
 _pendentes = set()
-_erro_configuracao = None
 _aviso_local = False
 
 
 def agendar(arquivo):
     """Guarda o CSV para o commit feito ao final deste pedido."""
-    global _erro_configuracao
     if not _token():
-        if os.environ.get("RENDER"):
-            _erro_configuracao = (
-                "A API no Render não está vendo o GITHUB_TOKEN. "
-                "No serviço da API, a variável precisa ter exatamente esse nome, "
-                "sem aspas, e o serviço precisa ser implantado de novo depois de salvá-la."
-            )
-        else:
-            _avisar_local()
+        _avisar_local()
         return
     with _trava:
         _pendentes.add(Path(arquivo))
 
 
 def publicar_se_houver():
-    """Envia os CSV deste pedido. Não faz nada quando não houve gravação."""
-    global _erro_configuracao
-    if _erro_configuracao:
-        mensagem = _erro_configuracao
-        _erro_configuracao = None
-        raise RuntimeError(mensagem)
-
+    """Tenta o commit. Uma falha no GitHub não desfaz o CSV já gravado no disco."""
     with _trava:
         arquivos = list(_pendentes)
         _pendentes.clear()
     if not arquivos:
         return
 
-    _enviar(arquivos)
+    try:
+        _enviar(arquivos)
+    except Exception as erro:
+        print("CSV gravado nesta instância. O commit no GitHub falhou:", erro, flush=True)
+        return
+
     nomes = ", ".join(_caminho(arquivo) for arquivo in arquivos)
     print(f"CSV publicado no GitHub: {nomes}", flush=True)
 

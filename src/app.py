@@ -1,7 +1,5 @@
 """Sobe a API e entrega as rotas centralizadas em MainRoutes."""
 
-import json
-
 from flask import Flask, request
 
 from src.routes.MainRoutes import main_routes
@@ -29,18 +27,7 @@ def criar_app():
 
     @app.after_request
     def publicar_csv(resposta):
-        try:
-            github_csv.publicar_se_houver()
-        except Exception as erro:
-            print("Não foi possível publicar os CSV no GitHub:", erro, flush=True)
-            resposta = app.response_class(
-                response=json.dumps(
-                    {"status": 502, "status_code": 502, "message": str(erro)},
-                    ensure_ascii=False,
-                ),
-                status=502,
-                mimetype="application/json",
-            )
+        github_csv.publicar_se_houver()
         return resposta
 
     return app
